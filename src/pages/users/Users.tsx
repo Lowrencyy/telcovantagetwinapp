@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode, type SyntheticEvent } from 'react'
 import { getToken, API_BASE } from '../../lib/auth'
-import { cacheGet, cacheSet } from '../../lib/cache'
+import { cacheGet, cacheSet, cacheDel } from '../../lib/cache'
 
 const ADMIN_API = `${API_BASE}/api/v1/admin`
 
@@ -19,6 +19,9 @@ type UserRecord = {
   status: UserStatus
   last_login?: string | null
   subcontractor_id?: number | null
+  subcontractor_name?: string | null
+  team_id?: number | null
+  team_name?: string | null
 }
 
 type CreateForm = {
@@ -32,18 +35,24 @@ type CreateForm = {
   status: UserStatus
 }
 
+type EditForm = CreateForm & { id: number }
+
 const emptyForm = (): CreateForm => ({
   company: '', role: '', first_name: '', last_name: '',
   email: '', cellphone: '', address: '', status: 'active',
 })
 
-const ROLES = ['admin', 'executive', 'project_manager', 'supervisor', 'encoder', 'viewer']
+const ROLES = [
+  'admin', 'executive', 'project_manager', 'supervisor',
+  'encoder', 'viewer', 'field_staff', 'warehouse_incharge',
+  'subcontractor_admin', 'lineman', 'technician',
+]
 
 const companyCfg: Record<Company, { label: string; badge: string; dot: string }> = {
-  skycable:     { label: 'Skycable',     badge: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',       dot: 'bg-sky-500' },
+  skycable:     { label: 'Skycable',     badge: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',           dot: 'bg-sky-500' },
   globe:        { label: 'Globe',        badge: 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200', dot: 'bg-emerald-500' },
-  meralco:      { label: 'Meralco',      badge: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',  dot: 'bg-amber-500' },
-  telcovantage: { label: 'TelcoVantage', badge: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200', dot: 'bg-violet-500' },
+  meralco:      { label: 'Meralco',      badge: 'bg-amber-50 text-amber-700 ring-1 ring-amber-200',      dot: 'bg-amber-500' },
+  telcovantage: { label: 'TelcoVantage', badge: 'bg-violet-50 text-violet-700 ring-1 ring-violet-200',   dot: 'bg-violet-500' },
 }
 
 const statusCfg: Record<UserStatus, { label: string; badge: string; dot: string }> = {
@@ -64,13 +73,14 @@ const primaryBtn = 'h-10 rounded-2xl bg-sky-600 px-5 text-sm font-semibold text-
 const secondaryBtn = 'h-10 rounded-2xl border border-slate-200 bg-white px-4 text-sm font-medium text-slate-600 transition hover:bg-slate-50 dark:border-zinc-600 dark:bg-zinc-800 dark:text-zinc-300'
 
 function authHeaders() {
-  return { Authorization: `Bearer ${getToken()}`, Accept: 'application/json', 'Content-Type': 'application/json', }
+  return { Authorization: `Bearer ${getToken()}`, Accept: 'application/json', 'Content-Type': 'application/json' }
 }
 
 function exportCSV(users: UserRecord[]) {
-  const header = ['ID', 'Full Name', 'Email', 'Company', 'Role', 'Status', 'Phone']
+  const header = ['ID', 'Full Name', 'Email', 'Company', 'Role', 'Status', 'Phone', 'Subcontractor', 'Team']
   const lines = users.map(u => [
-    u.id, u.full_name, u.email, u.company, u.role, u.status, u.cellphone ?? '',
+    u.id, u.full_name, u.email, u.company, u.role, u.status,
+    u.cellphone ?? '', u.subcontractor_name ?? '', u.team_name ?? '',
   ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','))
   const blob = new Blob([[header.join(','), ...lines].join('\n')], { type: 'text/csv' })
   const url = URL.createObjectURL(blob)
@@ -86,7 +96,6 @@ function avatarInitials(u: UserRecord) {
   return `${u.first_name?.[0] ?? ''}${u.last_name?.[0] ?? ''}`.toUpperCase() || '?'
 }
 
-/* ── Temp Password Banner ──────────────────────────────────────────────────── */
 function TempPassBanner({ name, password, onClose }: { name: string; password: string; onClose: () => void }) {
   return (
     <div className="fixed inset-0 z-[9999] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
@@ -114,6 +123,150 @@ function TempPassBanner({ name, password, onClose }: { name: string; password: s
   )
 }
 
+/* ── User Form Modal (shared for Add & Edit) ─────────────────────────────── */
+function UserFormModal({
+  title, subtitle, icon,
+  form, onChange, onSubmit, onClose,
+  error, saving, isEdit,
+}: {
+  title: string; subtitle: string; icon: string
+  form: CreateForm
+  onChange: (patch: Partial<CreateForm>) => void
+  onSubmit: (e: SyntheticEvent<HTMLFormElement>) => void
+  onClose: () => void
+  error: string | null; saving: boolean; isEdit: boolean
+}) {
+  return (
+    <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[6px]" onClick={onClose} />
+      <div className="relative w-full max-w-lg rounded-[30px] border border-[#dbe8ff] bg-white shadow-[0_36px_100px_-34px_rgba(6,36,90,0.5)] dark:border-[#27436a] dark:bg-[#0f1728]">
+        <div className="pointer-events-none absolute -left-20 top-0 h-40 w-40 rounded-full bg-[#0072ff]/15 blur-3xl" />
+        <div className="relative overflow-hidden rounded-t-[30px] border-b border-white/20 bg-gradient-to-r from-[#0057d9] via-[#0072ff] to-[#00a6ff] px-6 py-4">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-white/30 bg-white/15">
+              <i className={`bx ${icon} text-white text-[19px]`} />
+            </div>
+            <div className="flex-1">
+              <h5 className="text-sm font-bold text-white">{title}</h5>
+              <p className="mt-0.5 text-xs text-white/80">{subtitle}</p>
+            </div>
+            <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 hover:bg-white/20">
+              <i className="bx bx-x text-[21px]" />
+            </button>
+          </div>
+        </div>
+
+        <form onSubmit={onSubmit} className="relative max-h-[75vh] overflow-y-auto p-6 space-y-4 bg-gradient-to-b from-[#f8fbff]/92 to-white dark:from-[#0f1728] dark:to-[#0f1728]">
+          <div className="grid grid-cols-2 gap-4">
+            <F label="First Name">
+              <input required value={form.first_name} onChange={e => onChange({ first_name: e.target.value })}
+                placeholder="Juan" className={iCls} />
+            </F>
+            <F label="Last Name">
+              <input required value={form.last_name} onChange={e => onChange({ last_name: e.target.value })}
+                placeholder="Dela Cruz" className={iCls} />
+            </F>
+          </div>
+          <F label="Email Address">
+            <input required type="email" value={form.email} onChange={e => onChange({ email: e.target.value })}
+              placeholder="juan@example.com" className={iCls} />
+          </F>
+          <div className="grid grid-cols-2 gap-4">
+            <F label="Company">
+              <div className="relative">
+                <select required value={form.company} onChange={e => onChange({ company: e.target.value as Company })}
+                  className={`${iCls} appearance-none pr-8 cursor-pointer`}>
+                  <option value="">Select company</option>
+                  <option value="skycable">Skycable</option>
+                  <option value="globe">Globe</option>
+                  <option value="meralco">Meralco</option>
+                  <option value="telcovantage">TelcoVantage</option>
+                </select>
+                <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              </div>
+            </F>
+            <F label="Role">
+              <div className="relative">
+                <select required value={form.role} onChange={e => onChange({ role: e.target.value })}
+                  className={`${iCls} appearance-none pr-8 cursor-pointer`}>
+                  <option value="">Select role</option>
+                  {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</option>)}
+                </select>
+                <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              </div>
+            </F>
+          </div>
+          <div className="grid grid-cols-2 gap-4">
+            <F label="Cellphone">
+              <input value={form.cellphone} onChange={e => onChange({ cellphone: e.target.value })}
+                placeholder="09XXXXXXXXX" className={iCls} />
+            </F>
+            <F label="Status">
+              <div className="relative">
+                <select value={form.status} onChange={e => onChange({ status: e.target.value as UserStatus })}
+                  className={`${iCls} appearance-none pr-8 cursor-pointer`}>
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="on_hold">On Hold</option>
+                </select>
+                <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
+              </div>
+            </F>
+          </div>
+          {!isEdit && (
+            <F label="Address (optional)">
+              <input value={form.address} onChange={e => onChange({ address: e.target.value })}
+                placeholder="Street, City" className={iCls} />
+            </F>
+          )}
+
+          {error && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600">{error}</div>}
+
+          <div className="flex gap-2 border-t border-[#e4eefb] pt-4">
+            <button type="button" onClick={onClose} className={`${secondaryBtn} flex-1`}>Cancel</button>
+            <button type="submit" disabled={saving} className={`${primaryBtn} flex-1`}>
+              {saving
+                ? <span className="flex items-center justify-center gap-2"><i className="bx bx-loader-alt animate-spin" /> {isEdit ? 'Saving…' : 'Creating…'}</span>
+                : isEdit ? 'Save Changes' : 'Create Account'}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  )
+}
+
+/* ── Delete Confirm ──────────────────────────────────────────────────────── */
+function DeleteConfirm({ user, loading, error, onConfirm, onCancel }: {
+  user: UserRecord; loading: boolean; error: string | null
+  onConfirm: () => void; onCancel: () => void
+}) {
+  return (
+    <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[6px]" onClick={onCancel} />
+      <div className="relative w-full max-w-sm rounded-[24px] border border-red-200 bg-white shadow-2xl dark:border-red-900 dark:bg-zinc-900">
+        <div className="p-6 text-center">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/30">
+            <i className="bx bx-trash text-2xl text-red-500" />
+          </div>
+          <h5 className="text-base font-bold text-slate-800 dark:text-slate-100">Delete Account?</h5>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            This will permanently remove <span className="font-semibold text-slate-700 dark:text-slate-200">{user.full_name}</span> from the system.
+          </p>
+          {error && <p className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600">{error}</p>}
+          <div className="mt-5 flex gap-2">
+            <button onClick={onCancel} className={`${secondaryBtn} flex-1`}>Cancel</button>
+            <button onClick={onConfirm} disabled={loading}
+              className="flex-1 h-10 rounded-2xl bg-red-500 px-5 text-sm font-semibold text-white transition hover:bg-red-600 disabled:opacity-60">
+              {loading ? <span className="flex items-center justify-center gap-2"><i className="bx bx-loader-alt animate-spin" />Deleting…</span> : 'Delete'}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════ */
 export default function Users() {
   const [users, setUsers]     = useState<UserRecord[]>([])
@@ -124,13 +277,32 @@ export default function Users() {
   const [companyFilter, setCompanyFilter] = useState<Company | 'all'>('all')
   const [statusFilter, setStatusFilter]   = useState<UserStatus | 'all'>('all')
 
+  // Add
   const [isAddOpen, setIsAddOpen] = useState(false)
   const [addForm, setAddForm]     = useState<CreateForm>(emptyForm())
   const [addError, setAddError]   = useState<string | null>(null)
-  const [saving, setSaving]       = useState(false)
+  const [addSaving, setAddSaving] = useState(false)
 
-  const [tempPass, setTempPass]   = useState<{ name: string; password: string } | null>(null)
+  // Edit
+  const [editUser, setEditUser]   = useState<EditForm | null>(null)
+  const [editError, setEditError] = useState<string | null>(null)
+  const [editSaving, setEditSaving] = useState(false)
+
+  // Delete
+  const [deleteTarget, setDeleteTarget] = useState<UserRecord | null>(null)
+  const [deleteLoading, setDeleteLoading] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+
+  const [tempPass, setTempPass]       = useState<{ name: string; password: string } | null>(null)
   const [resettingId, setResettingId] = useState<number | null>(null)
+
+  function invalidateCache() {
+    ['all', 'skycable', 'globe', 'meralco', 'telcovantage'].forEach(c =>
+      ['all', 'active', 'inactive', 'on_hold'].forEach(s =>
+        cacheDel(`users_${c}_${s}`)
+      )
+    )
+  }
 
   function load() {
     const cacheKey = `users_${companyFilter}_${statusFilter}`
@@ -151,7 +323,10 @@ export default function Users() {
 
   const filtered = users.filter(u => {
     const q = search.toLowerCase()
-    return !q || u.full_name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q) || u.role?.toLowerCase().includes(q)
+    return !q || u.full_name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q)
+      || u.role?.toLowerCase().includes(q)
+      || (u.subcontractor_name ?? '').toLowerCase().includes(q)
+      || (u.team_name ?? '').toLowerCase().includes(q)
   })
 
   const counts = {
@@ -161,15 +336,12 @@ export default function Users() {
   }
 
   async function handleAdd(e: SyntheticEvent<HTMLFormElement>) {
-    e.preventDefault(); setSaving(true); setAddError(null)
+    e.preventDefault(); setAddSaving(true); setAddError(null)
     try {
       const payload: Record<string, unknown> = {
-        company:    addForm.company,
-        role:       addForm.role,
-        first_name: addForm.first_name,
-        last_name:  addForm.last_name,
-        email:      addForm.email,
-        status:     addForm.status,
+        company: addForm.company, role: addForm.role,
+        first_name: addForm.first_name, last_name: addForm.last_name,
+        email: addForm.email, status: addForm.status,
       }
       if (addForm.cellphone) payload.cellphone = addForm.cellphone
       if (addForm.address)   payload.address   = addForm.address
@@ -180,12 +352,48 @@ export default function Users() {
         const msg = data.message ?? (Object.values(data.errors ?? {}) as string[][])?.[0]?.[0] ?? 'Failed'
         throw new Error(msg)
       }
-      setIsAddOpen(false)
-      setAddForm(emptyForm())
+      setIsAddOpen(false); setAddForm(emptyForm())
       setTempPass({ name: data.user.full_name, password: data.temp_password })
-      load()
+      invalidateCache(); load()
     } catch (err) { setAddError(err instanceof Error ? err.message : 'Something went wrong') }
-    finally { setSaving(false) }
+    finally { setAddSaving(false) }
+  }
+
+  async function handleEdit(e: SyntheticEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (!editUser) return
+    setEditSaving(true); setEditError(null)
+    try {
+      const payload: Record<string, unknown> = {
+        company: editUser.company, role: editUser.role,
+        first_name: editUser.first_name, last_name: editUser.last_name,
+        email: editUser.email, status: editUser.status,
+      }
+      if (editUser.cellphone) payload.cellphone = editUser.cellphone
+
+      const res  = await fetch(`${ADMIN_API}/users/${editUser.id}`, { method: 'PUT', headers: authHeaders(), body: JSON.stringify(payload) })
+      const data = await res.json()
+      if (!res.ok) {
+        const msg = data.message ?? (Object.values(data.errors ?? {}) as string[][])?.[0]?.[0] ?? 'Failed'
+        throw new Error(msg)
+      }
+      setEditUser(null)
+      invalidateCache(); load()
+    } catch (err) { setEditError(err instanceof Error ? err.message : 'Something went wrong') }
+    finally { setEditSaving(false) }
+  }
+
+  async function handleDelete() {
+    if (!deleteTarget) return
+    setDeleteLoading(true); setDeleteError(null)
+    try {
+      const res = await fetch(`${ADMIN_API}/users/${deleteTarget.id}`, { method: 'DELETE', headers: authHeaders() })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.message ?? 'Delete failed')
+      setDeleteTarget(null)
+      invalidateCache(); load()
+    } catch (err) { setDeleteError(err instanceof Error ? err.message : 'Something went wrong') }
+    finally { setDeleteLoading(false) }
   }
 
   async function handleStatusToggle(u: UserRecord) {
@@ -202,6 +410,16 @@ export default function Users() {
     const data = await res.json()
     setResettingId(null)
     if (res.ok) setTempPass({ name: u.full_name, password: data.temp_password })
+  }
+
+  function openEdit(u: UserRecord) {
+    setEditUser({
+      id: u.id, company: u.company, role: u.role,
+      first_name: u.first_name, last_name: u.last_name,
+      email: u.email, cellphone: u.cellphone ?? '',
+      address: '', status: u.status,
+    })
+    setEditError(null)
   }
 
   return (
@@ -249,7 +467,7 @@ export default function Users() {
         <div className="flex flex-wrap items-center gap-3 border-b border-gray-100 px-5 py-3 dark:border-zinc-700">
           <div className="relative flex-1 min-w-[200px]">
             <i className="bx bx-search absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email, role…"
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, email, role, subcon…"
               className="h-9 w-full rounded-full border border-[#d8e6f8] bg-white pl-9 pr-4 text-xs text-slate-600 outline-none focus:border-[#1683ff] focus:ring-2 focus:ring-[#1683ff]/10" />
           </div>
           <div className="relative">
@@ -283,7 +501,7 @@ export default function Users() {
           <table className="w-full text-sm">
             <thead>
               <tr className="border-b border-[#e8f0fb] bg-[#f4f8ff] dark:border-[#1e3352] dark:bg-[#111d30]">
-                {['#', 'User', 'Email', 'Company', 'Role', 'Status', 'Last Login', 'Actions'].map(h => (
+                {['#', 'User', 'Email', 'Company / Subcon', 'Role', 'Status', 'Last Login', 'Actions'].map(h => (
                   <th key={h} className="whitespace-nowrap px-4 py-2.5 text-left text-[11px] font-bold uppercase tracking-widest text-[#8aa8d4]">{h}</th>
                 ))}
               </tr>
@@ -316,16 +534,23 @@ export default function Users() {
                           {avatarInitials(u)}
                         </div>
                         <div>
-                          <p className="font-semibold text-slate-800 dark:text-slate-100 leading-tight">{u.full_name}</p>
-                          {u.subcontractor_id && <p className="text-[10px] text-slate-400">Field staff</p>}
+                          <p className="text-[13px] font-bold text-slate-800 dark:text-slate-100 leading-tight">{u.first_name}</p>
+                          <p className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight">{u.last_name}</p>
                         </div>
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-slate-500 dark:text-slate-400">{u.email}</td>
                     <td className="px-4 py-3">
-                      <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cc.badge}`}>
-                        <span className={`h-1.5 w-1.5 rounded-full ${cc.dot}`} />{cc.label}
-                      </span>
+                      {u.subcontractor_name ? (
+                        <div>
+                          <p className="text-[12px] font-semibold text-violet-600 dark:text-violet-400 leading-tight">{u.subcontractor_name}</p>
+                          {u.team_name && <p className="text-[10px] text-slate-400 leading-tight">{u.team_name}</p>}
+                        </div>
+                      ) : (
+                        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${cc.badge}`}>
+                          <span className={`h-1.5 w-1.5 rounded-full ${cc.dot}`} />{cc.label}
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       <span className="rounded-lg bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:bg-zinc-700 dark:text-zinc-300">{u.role}</span>
@@ -340,15 +565,27 @@ export default function Users() {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center gap-1">
+                        {/* Edit */}
+                        <button onClick={() => openEdit(u)} title="Edit user"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-sky-50 hover:text-sky-600">
+                          <i className="bx bx-edit-alt text-sm" />
+                        </button>
+                        {/* Toggle status */}
                         <button onClick={() => handleStatusToggle(u)} title={u.status === 'active' ? 'Deactivate' : 'Activate'}
                           className={`flex h-7 w-7 items-center justify-center rounded-lg transition hover:scale-110 ${u.status === 'active' ? 'text-emerald-500 hover:bg-emerald-50' : 'text-slate-400 hover:bg-slate-100'}`}>
                           <i className={`bx ${u.status === 'active' ? 'bx-toggle-right' : 'bx-toggle-left'} text-xl`} />
                         </button>
+                        {/* Reset password */}
                         <button onClick={() => handleResetPassword(u)} disabled={resettingId === u.id} title="Reset password"
                           className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-amber-50 hover:text-amber-600">
                           {resettingId === u.id
                             ? <i className="bx bx-loader-alt animate-spin text-sm" />
                             : <i className="bx bx-key text-sm" />}
+                        </button>
+                        {/* Delete */}
+                        <button onClick={() => setDeleteTarget(u)} title="Delete user"
+                          className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 transition hover:bg-red-50 hover:text-red-500">
+                          <i className="bx bx-trash text-sm" />
                         </button>
                       </div>
                     </td>
@@ -360,101 +597,35 @@ export default function Users() {
         </div>
       </div>
 
-      {/* Temp password success banner */}
+      {/* Temp password banner */}
       {tempPass && <TempPassBanner name={tempPass.name} password={tempPass.password} onClose={() => setTempPass(null)} />}
 
-      {/* Create Account Modal */}
+      {/* Add modal */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-[999] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[6px]" onClick={() => setIsAddOpen(false)} />
-          <div className="relative w-full max-w-lg rounded-[30px] border border-[#dbe8ff] bg-white shadow-[0_36px_100px_-34px_rgba(6,36,90,0.5)] dark:border-[#27436a] dark:bg-[#0f1728]">
-            <div className="pointer-events-none absolute -left-20 top-0 h-40 w-40 rounded-full bg-[#0072ff]/15 blur-3xl" />
-            <div className="relative overflow-hidden rounded-t-[30px] border-b border-white/20 bg-gradient-to-r from-[#0057d9] via-[#0072ff] to-[#00a6ff] px-6 py-4">
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] border border-white/30 bg-white/15"><i className="bx bx-user-plus text-white text-[19px]" /></div>
-                <div className="flex-1">
-                  <h5 className="text-sm font-bold text-white">Create Account</h5>
-                  <p className="mt-0.5 text-xs text-white/80">A temporary password will be generated</p>
-                </div>
-                <button onClick={() => setIsAddOpen(false)} className="flex h-9 w-9 items-center justify-center rounded-full border border-white/15 bg-white/10 text-white/80 hover:bg-white/20">
-                  <i className="bx bx-x text-[21px]" />
-                </button>
-              </div>
-            </div>
+        <UserFormModal
+          title="Create Account" subtitle="A temporary password will be generated" icon="bx-user-plus"
+          form={addForm} onChange={patch => setAddForm(p => ({ ...p, ...patch }))}
+          onSubmit={handleAdd} onClose={() => setIsAddOpen(false)}
+          error={addError} saving={addSaving} isEdit={false}
+        />
+      )}
 
-            <form onSubmit={handleAdd} className="relative max-h-[75vh] overflow-y-auto p-6 space-y-4 bg-gradient-to-b from-[#f8fbff]/92 to-white dark:from-[#0f1728] dark:to-[#0f1728]">
-              <div className="grid grid-cols-2 gap-4">
-                <F label="First Name">
-                  <input required value={addForm.first_name} onChange={e => setAddForm(p => ({ ...p, first_name: e.target.value }))}
-                    placeholder="Juan" className={iCls} />
-                </F>
-                <F label="Last Name">
-                  <input required value={addForm.last_name} onChange={e => setAddForm(p => ({ ...p, last_name: e.target.value }))}
-                    placeholder="Dela Cruz" className={iCls} />
-                </F>
-              </div>
-              <F label="Email Address">
-                <input required type="email" value={addForm.email} onChange={e => setAddForm(p => ({ ...p, email: e.target.value }))}
-                  placeholder="juan@example.com" className={iCls} />
-              </F>
-              <div className="grid grid-cols-2 gap-4">
-                <F label="Company">
-                  <div className="relative">
-                    <select required value={addForm.company} onChange={e => setAddForm(p => ({ ...p, company: e.target.value as Company }))}
-                      className={`${iCls} appearance-none pr-8 cursor-pointer`}>
-                      <option value="">Select company</option>
-                      <option value="skycable">Skycable</option>
-                      <option value="globe">Globe</option>
-                      <option value="meralco">Meralco</option>
-                      <option value="telcovantage">TelcoVantage</option>
-                    </select>
-                    <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </F>
-                <F label="Role">
-                  <div className="relative">
-                    <select required value={addForm.role} onChange={e => setAddForm(p => ({ ...p, role: e.target.value }))}
-                      className={`${iCls} appearance-none pr-8 cursor-pointer`}>
-                      <option value="">Select role</option>
-                      {ROLES.map(r => <option key={r} value={r}>{r.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}</option>)}
-                    </select>
-                    <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </F>
-              </div>
-              <div className="grid grid-cols-2 gap-4">
-                <F label="Cellphone">
-                  <input value={addForm.cellphone} onChange={e => setAddForm(p => ({ ...p, cellphone: e.target.value }))}
-                    placeholder="09XXXXXXXXX" className={iCls} />
-                </F>
-                <F label="Status">
-                  <div className="relative">
-                    <select value={addForm.status} onChange={e => setAddForm(p => ({ ...p, status: e.target.value as UserStatus }))}
-                      className={`${iCls} appearance-none pr-8 cursor-pointer`}>
-                      <option value="active">Active</option>
-                      <option value="inactive">Inactive</option>
-                      <option value="on_hold">On Hold</option>
-                    </select>
-                    <i className="bx bx-chevron-down pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                  </div>
-                </F>
-              </div>
-              <F label="Address (optional)">
-                <input value={addForm.address} onChange={e => setAddForm(p => ({ ...p, address: e.target.value }))}
-                  placeholder="Street, City" className={iCls} />
-              </F>
+      {/* Edit modal */}
+      {editUser && (
+        <UserFormModal
+          title="Edit Account" subtitle={`Editing ${editUser.first_name} ${editUser.last_name}`} icon="bx-edit"
+          form={editUser} onChange={patch => setEditUser(p => p ? { ...p, ...patch } : p)}
+          onSubmit={handleEdit} onClose={() => setEditUser(null)}
+          error={editError} saving={editSaving} isEdit={true}
+        />
+      )}
 
-              {addError && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-600">{addError}</div>}
-
-              <div className="flex gap-2 border-t border-[#e4eefb] pt-4">
-                <button type="button" onClick={() => setIsAddOpen(false)} className={`${secondaryBtn} flex-1`}>Cancel</button>
-                <button type="submit" disabled={saving} className={`${primaryBtn} flex-1`}>
-                  {saving ? <span className="flex items-center justify-center gap-2"><i className="bx bx-loader-alt animate-spin" /> Creating…</span> : 'Create Account'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+      {/* Delete confirm */}
+      {deleteTarget && (
+        <DeleteConfirm
+          user={deleteTarget} loading={deleteLoading} error={deleteError}
+          onConfirm={handleDelete} onCancel={() => { setDeleteTarget(null); setDeleteError(null) }}
+        />
       )}
     </div>
   )

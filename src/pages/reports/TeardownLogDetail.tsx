@@ -112,9 +112,16 @@ const GENERIC_SPAN_PHOTO_ALIASES: Record<string, string[]> = {
   bunching: ['bunching', 'bunching_photo'],
 }
 
+// Old records may still store absolute URLs to retired backend domains
+// (ngrok tunnels, the Hostinger trial site) from before the move to
+// telcovantage.com — strip those origins so the path gets rebuilt against
+// the current API_BASE instead of pointing at a dead host.
+const RETIRED_HOST_RE = /^https?:\/\/[^/]*(?:ngrok-free\.dev|hostingersite\.com)/i
+
 function imgUrl(path: string | null | undefined): string | null {
-  const clean = path?.trim().replace(/\\/g, '/')
+  let clean = path?.trim().replace(/\\/g, '/')
   if (!clean) return null
+  if (RETIRED_HOST_RE.test(clean)) clean = clean.replace(RETIRED_HOST_RE, '')
   if (/^https?:\/\//i.test(clean)) return clean
   if (clean.startsWith('//')) return `https:${clean}`
   if (clean.startsWith(API_BASE)) return clean
