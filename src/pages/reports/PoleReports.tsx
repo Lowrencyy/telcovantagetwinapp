@@ -22,20 +22,7 @@ interface SkycableNode {
   area: { id: number; name: string } | null
 }
 
-const BRAND = {
-  blue: '#2563eb',
-  sky: '#06b6d4',
-  amber: '#f59e0b',
-  violet: '#8b5cf6',
-  emerald: '#10b981',
-  teal: '#14b8a6',
-  textDark: '#0f172a',
-  muted: '#475569',
-  muted2: '#94a3b8',
-  soft: '#eff6ff',
-  panel: '#f8fafc',
-  border: '#cbd5e1',
-}
+
 
 const SITE_GRADIENTS = [
   'linear-gradient(135deg, #2563eb, #0ea5e9)',

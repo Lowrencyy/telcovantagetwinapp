@@ -45,15 +45,6 @@ function daysLeft(value: string | null | undefined): number | null {
   return Math.max(0, RETAIN_DAYS - ago)
 }
 
-function formatDeletedDate(value: string | null | undefined) {
-  const time = parseDeletedAt(value)
-  if (time === null) return 'Unknown'
-  return new Date(time).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  })
-}
 
 function formatDeletedDateTime(value: string | null | undefined) {
   const time = parseDeletedAt(value)
@@ -201,7 +192,6 @@ function ItemCard({
   const displayName = item.full_label ?? item.name
   const ago = daysAgo(item.deleted_at)
   const left = daysLeft(item.deleted_at)
-  const deletedDate = formatDeletedDate(item.deleted_at)
   const deletedAtDateTime = formatDeletedDateTime(item.deleted_at)
   const deletedBy = deletedByLabel(item)
   const itemStyle = itemTone(item.itemType)
@@ -410,7 +400,7 @@ export default function RecycleBin() {
   const stats = useMemo(() => {
     const nodes = items.filter((i) => i.itemType === 'node').length
     const sites = items.filter((i) => i.itemType === 'site').length
-    const expiring = items.filter((i) => daysLeft(i.deleted_at) <= 7).length
+    const expiring = items.filter((i) => (daysLeft(i.deleted_at) ?? Infinity) <= 7).length
     return { total: items.length, nodes, sites, expiring }
   }, [items])
 

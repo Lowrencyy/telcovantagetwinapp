@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
-import { getToken, SKYCABLE_API, API_BASE } from '../../lib/auth'
+import { getToken, SKYCABLE_API } from '../../lib/auth'
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -38,9 +38,6 @@ const h = () => ({
   Authorization: `Bearer ${getToken()}`,
   Accept: 'application/json',
   })
-
-const imgUrl = (path: string | null) =>
-  path ? `${API_BASE}/api/v1/files/${path}` : null
 
 // ── PhotoCard ────────────────────────────────────────────────────────────────
 

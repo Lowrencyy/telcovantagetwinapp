@@ -62,10 +62,6 @@ function fmtDate(d: string) {
   });
 }
 
-function pick(val1: number | null | undefined, val2: number | null | undefined): number {
-  return val1 ?? val2 ?? 0;
-}
-
 function getSpanTotals(s: CompletedSpan) {
   return {
     cable:     s.actual_cable          ?? 0,

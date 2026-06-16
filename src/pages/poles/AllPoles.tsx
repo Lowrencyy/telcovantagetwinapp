@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type SyntheticEvent } from 'react'
-import { isAdmin, canManageStatus, getToken, SKYCABLE_API } from '../../lib/auth'
+import { canManageStatus, getToken, SKYCABLE_API } from '../../lib/auth'
 import { cacheGet, cacheSet } from '../../lib/cache'
-import { debounce } from '../../lib/request-dedup'
 
 const CACHE_NODES = 'allpoles_nodes'
 const CACHE_AREAS = 'allpoles_areas'
@@ -193,7 +192,6 @@ function StatusModal({ node, onClose, onSave }: { node: SiteNode; onClose: () =>
 }
 
 export default function AllPoles() {
-  const admin     = isAdmin()
   const canStatus = canManageStatus()
 
   const [nodes, setNodes]         = useState<SiteNode[]>([])

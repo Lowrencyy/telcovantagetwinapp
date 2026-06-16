@@ -596,8 +596,8 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
   const toPole   = span?.toPole   || span?.to_pole
   const fromCode = fromPole?.pole?.pole_code ?? '—'
   const toCode   = toPole?.pole?.pole_code   ?? '—'
-  const fromPoleId = fromPole?.pole?.id ?? fromPole?.pole_id ?? fromPole?.id ?? null
-  const toPoleId = toPole?.pole?.id ?? toPole?.pole_id ?? toPole?.id ?? null
+  const fromPoleId = fromPole?.pole?.id ?? (fromPole as any)?.pole_id ?? fromPole?.id ?? null
+  const toPoleId = toPole?.pole?.id ?? (toPole as any)?.pole_id ?? toPole?.id ?? null
 
   // Fetch batch-before photos for both poles as fallback
   useEffect(() => {

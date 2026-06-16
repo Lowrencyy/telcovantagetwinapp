@@ -513,7 +513,7 @@ function WhDetail({ wh, onEdit }: { wh: Warehouse; onEdit: () => void }) {
   const navigate = useNavigate()
   const [height, setHeight] = useState(String(getStoredH(wh.id)))
   const [_editH, setEditH] = useState(false)
-  const [tempH, setTempH] = useState(height)
+  const [_tempH, setTempH] = useState(height)
   const [nodes, setNodes] = useState<NodeItem[]>([])
   const [nodesLoading, setNodesLoading] = useState(false)
   const [approvedReceipts, setApprovedReceipts] = useState<ApprovedReceipt[]>([])
@@ -570,22 +570,6 @@ function WhDetail({ wh, onEdit }: { wh: Warehouse; onEdit: () => void }) {
     })
     return totals
   }, [wh.stocks])
-
-  const hasAnyStock = Object.values(warehouseTypeTotals).some(v => v > 0)
-
-  // per-node stock contribution (kept for share bar only)
-  const nodeStocks = useMemo(() => {
-    const map = new Map<number, { qty: number; vol: number }>()
-    ;(wh.stocks ?? []).forEach(s => {
-      if (s.node_id == null) return
-      const info = eqInfo(s.item_type)
-      const vol = info ? s.quantity * info.unitVolume : 0
-      const prev = map.get(s.node_id) ?? { qty: 0, vol: 0 }
-      map.set(s.node_id, { qty: prev.qty + s.quantity, vol: prev.vol + vol })
-    })
-    return map
-  }, [wh.stocks])
-
 
   const occupiedVol = rows.reduce((a, r) => a + (r.totalVol ?? 0), 0)
   const availableVol = Math.max(0, totalCap - occupiedVol)

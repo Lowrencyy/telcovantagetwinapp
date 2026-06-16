@@ -11,9 +11,9 @@
  * POST / PUT / PATCH / DELETE are thin wrappers — no caching.
  */
 
-import { API_BASE, getToken } from '@/lib/auth'
-import { cacheGetStale, cacheSet, TTL } from '@/lib/cache'
-import { deduplicate } from '@/lib/request-dedup'
+import { API_BASE, getToken } from './auth'
+import { cacheGetStale, cacheSet, TTL } from './cache'
+import { deduplicate } from './request-dedup'
 
 // ── TTL routing ───────────────────────────────────────────────────────────────
 

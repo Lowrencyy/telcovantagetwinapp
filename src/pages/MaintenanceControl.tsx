@@ -136,7 +136,7 @@ export default function MaintenanceControl() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          {COMPANIES.map(({ key, label, icon, color, ring }) => {
+          {COMPANIES.map(({ key, label, icon, color, ring: _ring }) => {
             const status = companies[key]
             const isOn   = status.active
             const busy   = loading[key]

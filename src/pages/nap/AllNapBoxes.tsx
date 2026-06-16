@@ -665,7 +665,7 @@ export default function AllNapBoxes() {
               key={b.id}
               box={b}
               admin={admin}
-              onEdit={b => { setFormData({ nap_code: b.nap_code, pole_id: String(b.pole_id), port_count: b.port_count, status: b.status }); setEditBox(b) }}
+              onEdit={b => { setFormData({ nap_code: b.nap_code, pole_id: String(b.pole_id), port_count: b.port_count, status: b.status, lat: String(b.pole?.lat ?? ''), lng: String(b.pole?.lng ?? '') }); setEditBox(b) }}
               onDelete={b => setDelBox(b)}
             />
           ))}

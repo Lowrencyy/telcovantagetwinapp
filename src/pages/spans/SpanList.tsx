@@ -3042,7 +3042,7 @@ export default function SpanList() {
           onClear={handleClearCache}
         />
 
-        <div className="rounded-2xl border bg-white p-5 shadow-sm" className="border-slate-200 dark:border-slate-700">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700">
           <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <div className="grid min-w-[1080px] grid-cols-5 gap-4 xl:min-w-0">
               {siteHeaderCards.map(card => <StatCard key={card.label} {...card} />)}
@@ -3057,7 +3057,7 @@ export default function SpanList() {
         ) : areas.length === 0 ? (
           <EmptyState icon="bx-buildings" title="No sites available" text="Once sites are available, they will appear here." />
         ) : (
-          <div className="rounded-2xl border bg-white p-5 shadow-sm" className="border-slate-200 dark:border-slate-700">
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700">
             <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <div className="grid min-w-[1180px] grid-cols-5 gap-4 xl:min-w-0">
                 {areas.map((area) => {
@@ -3171,7 +3171,6 @@ export default function SpanList() {
           <button
             type="button"
             onClick={() => { navigate('/spans'); setSelectedArea(null); setSelectedNode(null) }}
-            className={secondaryBtnCls}
             className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-blue-100 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-blue-50"
           >
             <i className="bx bx-arrow-back text-base" />
@@ -3180,7 +3179,7 @@ export default function SpanList() {
         }
       />
 
-      <div className="rounded-2xl border bg-white p-5 shadow-sm" className="border-slate-200 dark:border-slate-700">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="grid min-w-[940px] grid-cols-4 gap-4 xl:min-w-0">
             <StatCard label="Total Nodes" value={nodeStats.total} icon="bx-network-chart" accent={BRAND_GRADIENTS[0]} />
@@ -3198,7 +3197,7 @@ export default function SpanList() {
       ) : nodes.length === 0 ? (
         <EmptyState icon="bx-layer" title="No nodes in this site" text="This site does not have any nodes yet." />
       ) : (
-        <div className="rounded-2xl border bg-white p-5 shadow-sm" className="border-slate-200 dark:border-slate-700">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700">
           <div className="grid justify-start gap-4 [grid-template-columns:repeat(auto-fit,minmax(320px,420px))]">
             {nodes.map((node) => {
               const cfg = NODE_STATUS_CFG[node.status] ?? NODE_STATUS_CFG.pending
@@ -3369,7 +3368,6 @@ export default function SpanList() {
             <button
               type="button"
               onClick={() => { navigate(`/spans/${slugify(selectedArea?.name ?? '')}`); setSelectedNode(null) }}
-              className={secondaryBtnCls}
               className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-blue-100 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-blue-50"
             >
               <i className="bx bx-arrow-back text-base" />
@@ -3379,7 +3377,7 @@ export default function SpanList() {
         }
       />
 
-      <div className="rounded-2xl border bg-white p-5 shadow-sm" className="border-slate-200 dark:border-slate-700">
+      <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-700">
         <div className="overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="grid min-w-[1080px] grid-cols-5 gap-4 xl:min-w-0">
             <StatCard label="Total Spans" value={spanStats.total} icon="bx-git-branch" accent={BRAND_GRADIENTS[0]} />
@@ -3712,7 +3710,7 @@ export default function SpanList() {
               </thead>
 
               <tbody>
-                {filtered.map((span, index) => {
+                {filtered.map((span, _index) => {
                   const cfg = STATUS_CFG[span.status] ?? STATUS_CFG.pending
 
                   return (
@@ -3785,7 +3783,7 @@ export default function SpanList() {
 
                       {admin && (
                         <td className="border-b px-4 py-3 text-center align-middle" style={{ borderColor: '#ECEEFF' }}>
-                          <div className="inline-flex items-center gap-1 rounded-xl border bg-slate-50 p-1" className="border-slate-200 dark:border-slate-700">
+                          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-slate-700">
                             <button
                               type="button"
                               onClick={() => openEdit(span)}
@@ -3954,7 +3952,7 @@ export default function SpanList() {
 
           {formErr && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-600">{formErr}</div>}
 
-          <div className="flex justify-end gap-2 border-t pt-4" className="border-slate-200 dark:border-slate-700">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
             <button type="button" onClick={closeModal} className={secondaryBtnCls} style={{ border: `1px solid #e2e8f0`, color: '#0f172a' }}>Cancel</button>
             <button type="submit" disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60" style={{ backgroundColor: '#059669' }}>
               {saving ? <><i className="bx bx-loader-alt animate-spin" />Saving...</> : <><i className="bx bx-check" />Declare Span</>}
@@ -4041,7 +4039,7 @@ export default function SpanList() {
 
           {formErr && <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-600">{formErr}</div>}
 
-          <div className="flex justify-end gap-2 border-t pt-4" className="border-slate-200 dark:border-slate-700">
+          <div className="flex justify-end gap-2 border-t border-slate-200 pt-4 dark:border-slate-700">
             <button type="button" onClick={closeModal} className={secondaryBtnCls} style={{ border: `1px solid #e2e8f0`, color: '#0f172a' }}>Cancel</button>
             <button type="submit" disabled={saving} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl px-5 text-sm font-semibold text-white shadow-lg transition active:scale-[0.98] disabled:opacity-60" style={{ backgroundColor: '#059669' }}>
               {saving ? <><i className="bx bx-loader-alt animate-spin" />Saving...</> : <><i className="bx bx-save" />Update Span</>}

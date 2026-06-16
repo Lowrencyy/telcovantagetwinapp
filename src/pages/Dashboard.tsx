@@ -1277,7 +1277,7 @@ export default function Dashboard() {
                       </thead>
 
                       <tbody>
-                        {recentTeardowns.map((row, idx) => {
+                        {recentTeardowns.map((row, _idx) => {
                           if (row.kind === 'pole') {
                             const r = row.data
                             const lineman = r.submitter

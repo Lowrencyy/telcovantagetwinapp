@@ -78,9 +78,6 @@ export default function MaintenancePage() {
 
   if (!data) return null
 
-  const activeCompanies = (Object.keys(COMPANY_CFG) as CompanyKey[])
-    .filter(k => data.companies[k]?.active)
-
   return (
     <div className="fixed inset-0 z-[9999] flex flex-col items-center justify-center bg-slate-950 px-4 overflow-y-auto py-10">
 

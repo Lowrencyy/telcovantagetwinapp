@@ -115,7 +115,7 @@ export function getRole(): string {
   return 'field_staff'
 }
 
-function roleIs(role: string, ...values: string[]): boolean {
+function roleIs(_role: string, ...values: string[]): boolean {
   const user = getUser()
   if (user) {
     const fields = ['role', 'roles', 'role_name', 'user_role', 'type', 'user_type']

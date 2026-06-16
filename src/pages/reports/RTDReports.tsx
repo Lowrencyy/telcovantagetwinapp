@@ -155,7 +155,7 @@ export default function RTDReports() {
     setNodes([])
     setSearch('')
     setNodesLoading(false)
-    setNodesRefreshing(false)
+    // setNodesRefreshing(false)
   }
 
   const filteredNodes = useMemo(() => {

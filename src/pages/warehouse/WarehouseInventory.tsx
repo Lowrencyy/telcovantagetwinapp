@@ -1403,44 +1403,6 @@ export default function WarehouseInventory() {
     }, 150);
   };
 
-  const persistMovementRequest = async (delivery: Delivery) => {
-    try {
-      const res = await fetch(`${SKYCABLE_API}/deliveries`, {
-        method: "POST",
-        headers: {
-          ...authHeaders(),
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          date: delivery.date,
-          status: delivery.status,
-          movement_type: delivery.movementType,
-          reference: delivery.reference,
-          tracking_no: delivery.trackingToken,
-          from_warehouse_id: delivery.fromWarehouseId ?? null,
-          to_warehouse_id: delivery.toWarehouseId ?? null,
-          destination: delivery.siteName,
-          subcontractor: delivery.subconName,
-          notes: delivery.notes,
-          items: delivery.items.map((item) => ({
-            item_type: item.itemType,
-            quantity: item.qty,
-            unit: item.unit || "pcs",
-          })),
-        }),
-      });
-
-      if (res.ok) {
-        void loadData(true, true);
-      }
-    } catch (err) {
-      console.warn(
-        "Unable to sync warehouse movement request yet; keeping local cache record.",
-        err,
-      );
-    }
-  };
-
   const filteredWarehouses = useMemo(() => {
     const q = searchQuery.toLowerCase();
     return warehouseSites.filter((warehouse) => {

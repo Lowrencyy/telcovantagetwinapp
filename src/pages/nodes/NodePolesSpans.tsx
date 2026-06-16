@@ -396,7 +396,7 @@ export default function NodePolesSpans() {
       setNode(hit.node)
       setPoles(hit.poles)
       setLoading(false)
-      setLastSynced(hit.ts || Date.now())
+      setLastSynced((hit as any).ts || Date.now())
       
       // SWR: fetch fresh data in background silently — includes teardowns so inventory is always current
       Promise.all([
@@ -676,7 +676,6 @@ export default function NodePolesSpans() {
       const COLOR: Record<string, string> = { active: '#16a34a', idle: '#d97706', offline: '#6b7280' }
       crew.forEach(l => {
         const c = COLOR[l.status] ?? '#6b7280'
-        const initials = l.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()
         const icon = L.divIcon({
           className: '',
           html: `<div style="position:relative;width:36px;height:36px;z-index:9999;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.5));">
@@ -903,7 +902,6 @@ export default function NodePolesSpans() {
       const COLOR: Record<string, string> = { active: '#16a34a', idle: '#d97706', offline: '#6b7280' }
       crew.forEach(l => {
         const c = COLOR[l.status] ?? '#6b7280'
-        const initials = l.name.split(' ').map((w: string) => w[0]).slice(0, 2).join('').toUpperCase()
         const icon = L.divIcon({
           className: '',
           html: `<div style="position:relative;width:38px;height:38px;display:flex;align-items:center;justify-content:center;filter:drop-shadow(0 4px 6px rgba(0,0,0,0.5));">
@@ -1704,247 +1702,8 @@ export default function NodePolesSpans() {
             </div>
           )}
 
-          {false && (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50 dark:border-zinc-800 dark:bg-zinc-950">
-                    {['Span Code', 'From → To', 'Strand', 'Runs', 'Exp. Cable', 'Actual', 'Status', 'Actions'].map(x => (
-                      <th key={x} className="px-5 py-3 text-left text-[11px] font-black uppercase tracking-wider text-slate-400">
-                        {x}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {filteredSpans.length === 0 ? (
-                    <tr>
-                      <td colSpan={8} className="py-16 text-center text-sm text-slate-400">
-                        <i className="bx bx-git-branch mb-2 block text-3xl" />
-                        {search ? 'No spans match your search.' : 'No spans yet. Declare one above.'}
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredSpans.map(s => {
-                      const cfg = SPAN_CFG[s.status] ?? SPAN_CFG.pending
-                      const expCable = (Number(s.strand_length ?? 0) * Number(s.number_of_runs ?? 1)).toFixed(1)
-                      const fromCode = s.from_pole?.pole?.pole_code ?? '?'
-                      const toCode = s.to_pole?.pole?.pole_code ?? '?'
-
-                      return (
-                        <tr
-                          key={s.id}
-                          className="border-b border-slate-50 transition last:border-0 hover:bg-slate-50 dark:border-zinc-800 dark:hover:bg-zinc-950"
-                        >
-                          <td className="px-5 py-3">
-                            <span className="font-mono text-xs font-black text-emerald-600">{s.span_code ?? `#${s.id}`}</span>
-                          </td>
-
-                          <td className="px-5 py-3">
-                            <div className="flex items-center gap-1.5">
-                              <span className="rounded-lg bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-black text-emerald-700">
-                                {fromCode}
-                              </span>
-                              <i className="bx bx-right-arrow-alt text-slate-300" />
-                              <span className="rounded-lg bg-teal-50 px-2 py-0.5 font-mono text-[11px] font-black text-teal-700">
-                                {toCode}
-                              </span>
-                            </div>
-                          </td>
-
-                          <td className="px-5 py-3 font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                            {s.strand_length != null ? `${s.strand_length}m` : '—'}
-                          </td>
-
-                          <td className="px-5 py-3 font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                            {s.number_of_runs ?? '—'}
-                          </td>
-
-                          <td className="px-5 py-3 font-black tabular-nums">
-                            {s.strand_length && s.number_of_runs ? `${expCable}m` : '—'}
-                          </td>
-
-                          <td className="px-5 py-3">
-                            {s.actual_cable != null ? (
-                              <span className="font-black text-emerald-600">{s.actual_cable}m</span>
-                            ) : (
-                              <span className="font-semibold text-slate-300">—</span>
-                            )}
-                          </td>
-
-                          <td className="px-5 py-3">
-                            <Pill cfg={cfg} />
-                          </td>
-
-                          <td className="px-5 py-3">
-                            {admin && (
-                              <div className="flex items-center gap-1">
-                                <button
-                                  onClick={() => {
-                                    setEditSpan(s)
-                                    setSpanForm({
-                                      from_pole_id: String(s.from_pole?.id ?? ''),
-                                      to_pole_id: String(s.to_pole?.id ?? ''),
-                                      span_code: s.span_code ?? '',
-                                      strand_length: String(s.strand_length ?? ''),
-                                      number_of_runs: String(s.number_of_runs ?? 1),
-                                      nodes_count: String(s.summary?.expected_node ?? 0),
-                                      amplifier: String(s.summary?.expected_amplifier ?? 0),
-                                      extender: String(s.summary?.expected_extender ?? 0),
-                                      tsc: String(s.summary?.expected_tsc ?? 0),
-                                      powersupply: String(s.summary?.expected_powersupply ?? 0),
-                                      ps_housing: String(s.summary?.expected_ps_housing ?? 0),
-                                    })
-                                    setSpanErr(null)
-                                    setSpanModal(true)
-                                  }}
-                                  title="Edit"
-                                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
-                                >
-                                  <i className="bx bx-pencil text-xs" />
-                                </button>
-
-                                <button
-                                  onClick={() => setDelSpan(s)}
-                                  title="Delete"
-                                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-sm transition hover:bg-emerald-700"
-                                >
-                                  <i className="bx bx-trash text-xs" />
-                                </button>
-                              </div>
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          )}
         </div>
 
-        {false && (
-          <Modal
-            title="Declare New Span"
-            sub="Connect two poles with a cable span"
-            color="from-emerald-600 to-teal-600"
-            icon="bx bx-git-branch"
-            onClose={() => {}}
-            footer={
-              <>
-                <CancelBtn onClick={() => setSpanModal(false)} />
-                <button
-                  onClick={saveSpan}
-                  disabled={savingSpan}
-                  className="h-10 flex-1 rounded-2xl bg-emerald-600 px-6 text-sm font-black text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-50"
-                >
-                  {savingSpan ? 'Saving…' : editSpan ? 'Update Span' : 'Declare Span'}
-                </button>
-              </>
-            }
-          >
-            {spanErr && (
-              <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-600">
-                {spanErr}
-              </div>
-            )}
-
-            <div className="grid grid-cols-2 gap-3">
-              {(['from_pole_id', 'to_pole_id'] as const).map(key => (
-                <div key={key}>
-                  <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                    {key === 'from_pole_id' ? 'From Pole *:' : 'To Pole *:'}
-                  </label>
-
-                  <select
-                    value={spanForm[key]}
-                    onChange={e => setSpanForm(f => ({ ...f, [key]: e.target.value }))}
-                    className={`${iCls()} cursor-pointer focus:border-emerald-500`}
-                  >
-                    <option value="">— Select —</option>
-                    {poles.map(p => (
-                      <option key={p.id} value={p.id}>
-                        {p.pole_code}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-
-            <div>
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-400">Span Code:</label>
-              <input
-                value={spanForm.span_code}
-                onChange={e => setSpanForm(f => ({ ...f, span_code: e.target.value }))}
-                placeholder="e.g. SP-001"
-                className={`${iCls()} focus:border-emerald-500`}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  Strand Length (m):
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={spanForm.strand_length}
-                  onChange={e => setSpanForm(f => ({ ...f, strand_length: e.target.value }))}
-                  className={`${iCls()} focus:border-emerald-500`}
-                />
-              </div>
-
-              <div>
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-400">
-                  No. of Runs:
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  value={spanForm.number_of_runs}
-                  onChange={e => setSpanForm(f => ({ ...f, number_of_runs: e.target.value }))}
-                  className={`${iCls()} focus:border-emerald-500`}
-                />
-              </div>
-            </div>
-
-            {spanCable && (
-              <div className="flex items-center justify-between rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3">
-                <span className="text-xs font-bold uppercase tracking-wide text-emerald-700">Expected Cable:</span>
-                <span className="text-lg font-black text-emerald-700">{spanCable}m</span>
-              </div>
-            )}
-
-            <div>
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-400">Expected Collectibles:</p>
-              <div className="grid grid-cols-3 gap-2">
-                {(['nodes_count', 'amplifier', 'extender', 'tsc', 'powersupply', 'ps_housing'] as const).map(k => (
-                  <div key={k}>
-                    <label className="mb-1 block text-center text-[10px] font-semibold capitalize text-slate-400 truncate">
-                      {k === 'nodes_count' ? 'Nodes:' :
-                        k === 'tsc' ? 'TSC:' :
-                          k === 'powersupply' ? 'PSU:' :
-                            k === 'ps_housing' ? 'PS Case:' :
-                              k.charAt(0).toUpperCase() + k.slice(1) + ':'}
-                    </label>
-                    <input
-                      type="number"
-                      min="0"
-                      value={spanForm[k]}
-                      onChange={e => setSpanForm(f => ({ ...f, [k]: e.target.value }))}
-                      className="h-9 w-full rounded-xl border border-slate-200 bg-white px-3 text-center text-sm outline-none focus:border-emerald-500 dark:border-zinc-700 dark:bg-zinc-900 dark:text-white"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </Modal>
-        )}
 
         {poleModal && (
           <Modal
