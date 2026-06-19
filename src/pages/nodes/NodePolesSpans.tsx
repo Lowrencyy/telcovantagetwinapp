@@ -103,9 +103,9 @@ const POLE_CFG = {
   },
   in_progress: {
     label: 'Ongoing',
-    dot: 'bg-indigo-500',
-    hex: '#6366f1',
-    pill: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200',
+    dot: 'bg-sky-400',
+    hex: '#38BDF8',
+    pill: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
   },
   cleared: {
     label: 'Cleared',
@@ -1085,7 +1085,7 @@ export default function NodePolesSpans() {
     },
     in_progress: {
       label: 'Ongoing',
-      cls: 'bg-indigo-50 text-indigo-700 ring-1 ring-indigo-200',
+      cls: 'bg-sky-50 text-sky-700 ring-1 ring-sky-200',
     },
     completed: {
       label: 'Completed',
@@ -1442,7 +1442,7 @@ export default function NodePolesSpans() {
                 {/* Legend */}
                 <div className="flex items-center gap-3 text-[10px] font-black text-white/80">
                   <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-emerald-500" />Cleared</span>
-                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-indigo-500" />Active</span>
+                  <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-sky-400" />Active</span>
                   <span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-amber-400" />Pending</span>
                 </div>
               </div>

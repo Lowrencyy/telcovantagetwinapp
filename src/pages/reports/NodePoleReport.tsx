@@ -65,12 +65,19 @@ const _imgBlobCache   = new Map<string, string>()           // src → blobUrl
 const _imgInFlight    = new Map<string, Promise<string | null>>() // src → in-flight promise
 
 function fetchCachedBlob(src: string): Promise<string | null> {
-  // Already cached — return immediately
   if (_imgBlobCache.has(src)) return Promise.resolve(_imgBlobCache.get(src)!)
 
-  // Deduplicate concurrent requests for the same src
   const existing = _imgInFlight.get(src)
   if (existing) return existing
+
+  const isPublicFile = /\/api\/v1\/files\//i.test(src)
+  if (isPublicFile) {
+    // Public file host may not send Access-Control-Allow-Origin, so fetch()-as-blob
+    // fails (and is silently swallowed below) even though a plain <img src> loads fine.
+    // Skip the fetch and let the browser load it directly.
+    _imgBlobCache.set(src, src)
+    return Promise.resolve(src)
+  }
 
   const promise = fetch(src, {
     headers: {

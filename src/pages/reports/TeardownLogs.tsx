@@ -115,6 +115,16 @@ function fetchCachedBlob(src: string): Promise<string | null> {
   if (hit) return Promise.resolve(hit)
   const inflight = _imgFlight.get(src)
   if (inflight) return inflight
+
+  const isPublicFile = /\/api\/v1\/files\//i.test(src)
+  if (isPublicFile) {
+    // Public file host may not send Access-Control-Allow-Origin, so fetch()-as-blob
+    // fails (and is silently swallowed below) even though a plain <img src> loads fine.
+    // Skip the fetch and let the browser load it directly.
+    _imgCache.set(src, src)
+    return Promise.resolve(src)
+  }
+
   const p = fetch(src, {
     headers: {
       Authorization: `Bearer ${getToken()}`,

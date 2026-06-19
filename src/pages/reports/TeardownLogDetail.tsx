@@ -113,10 +113,10 @@ const GENERIC_SPAN_PHOTO_ALIASES: Record<string, string[]> = {
 }
 
 // Old records may still store absolute URLs to retired backend domains
-// (ngrok tunnels, the Hostinger trial site) from before the move to
-// telcovantage.com — strip those origins so the path gets rebuilt against
-// the current API_BASE instead of pointing at a dead host.
-const RETIRED_HOST_RE = /^https?:\/\/[^/]*(?:ngrok-free\.dev|hostingersite\.com)/i
+// (ngrok tunnels, old Hostinger subdomains) — strip those origins so the
+// path gets rebuilt against the current API_BASE.
+// Excludes the current active Hostinger subdomain so live URLs pass through.
+const RETIRED_HOST_RE = /^https?:\/\/(?:[^/]*\.ngrok-free\.dev|(?!lightgreen-koala-653522\.)[^/]*\.hostingersite\.com)/i
 
 function imgUrl(path: string | null | undefined): string | null {
   let clean = path?.trim().replace(/\\/g, '/')
@@ -136,12 +136,13 @@ function imgUrl(path: string | null | undefined): string | null {
   return `${API_BASE}/api/v1/files/${encodeURI(storageRelative)}`
 }
 
-function storagePhotoUrl(siteName: string | null | undefined, poleCode: string, fileBase: string, kind: 'before' | 'after' | 'poletag') {
+function storagePhotoUrl(siteName: string | null | undefined, nodeName: string | null | undefined, poleCode: string, fileBase: string, kind: 'before' | 'after' | 'poletag') {
   const cleanSite = siteName?.trim()
+  const cleanNode = nodeName?.trim()
   const cleanPole = storageFolderName(poleCode)
   const cleanFileBase = fileBase.trim()
-  if (!cleanSite || !cleanPole || !cleanFileBase || cleanPole === '—') return null
-  return imgUrl(`DEMO SITES/${cleanSite}/${cleanPole}/${cleanFileBase}_${kind}.jpg`)
+  if (!cleanSite || !cleanNode || !cleanPole || !cleanFileBase || cleanPole === '—') return null
+  return imgUrl(`${cleanSite}/${cleanNode}/${cleanPole}/${cleanFileBase}_${kind}.jpg`)
 }
 
 function storageFolderName(poleCode: string) {
@@ -150,20 +151,13 @@ function storageFolderName(poleCode: string) {
   return clean
 }
 
-function storagePhotoCandidates(siteName: string | null | undefined, poleCode: string, poleId: number | string | null | undefined, kind: 'before' | 'after' | 'poletag') {
-  const fileBases = [
-    storageFolderName(poleCode),
-    poleId !== null && poleId !== undefined ? String(poleId) : null,
-    storageFolderName(poleCode).toLowerCase() === 'tapat bahay' ? '3' : null,
-  ].filter((item): item is string => Boolean(item))
+function storagePhotoCandidates(siteName: string | null | undefined, nodeName: string | null | undefined, poleCode: string, _poleId: number | string | null | undefined, kind: 'before' | 'after' | 'poletag') {
+  const cleanPole = storageFolderName(poleCode)
+  if (!cleanPole || cleanPole === '—') return []
 
-  const candidates = fileBases
-    .map(fileBase => storagePhotoUrl(siteName, poleCode, fileBase, kind))
-    .filter((item): item is string => Boolean(item))
-
-  return Array.from(new Set(candidates))
+  const candidate = storagePhotoUrl(siteName, nodeName, poleCode, cleanPole, kind)
+  return candidate ? [candidate] : []
 }
-
 function imageCandidates(
   primary: string | null,
   ...fallbacks: Array<unknown>
@@ -233,26 +227,65 @@ function photoPoleId(photo: SpanPhoto) {
   return normalizeId(photo.pole_id ?? photo.pole?.id)
 }
 
-function findSpanPhoto(photos: SpanPhoto[] | null | undefined, type: string, poleId?: number | string | null) {
+function photoPathKind(photo: SpanPhoto) {
+  const path = photoPath(photo)?.replace(/\\/g, '/').toLowerCase() ?? ''
+  if (!path) return null
+  if (path.includes('_before.')) return 'before'
+  if (path.includes('_after.')) return 'after'
+  if (path.includes('_poletag.') || path.includes('_pole_tag.')) return 'pole_tag'
+  return null
+}
+
+function pathMatchesPole(photo: SpanPhoto, poleCode?: string | null) {
+  const cleanPole = poleCode?.trim().toLowerCase()
+  if (!cleanPole) return true
+  const path = photoPath(photo)?.replace(/\\/g, '/').toLowerCase() ?? ''
+  if (!path) return false
+  return path.includes(`/${cleanPole}/`) || path.includes(`/${cleanPole}(`) || path.includes(`/${cleanPole}_`)
+}
+
+function findSpanPhoto(photos: SpanPhoto[] | null | undefined, type: string, poleId?: number | string | null, poleCode?: string | null) {
   if (!photos?.length) return null
 
-  const exactAllowed = new Set((SPAN_PHOTO_ALIASES[type] ?? [type]).map((item) => item.toLowerCase()))
-  const exact = photos.find((photo) => exactAllowed.has(photoType(photo)))
-  if (exact) return exact
-
   const wantedPoleId = normalizeId(poleId)
-  const genericAllowed = new Set((GENERIC_SPAN_PHOTO_ALIASES[photoKind(type)] ?? [photoKind(type)]).map((item) => item.toLowerCase()))
-  const genericMatches = photos.filter((photo) => genericAllowed.has(photoType(photo)))
+  const wantedKind = photoKind(type)
+  const exactAllowed = new Set((SPAN_PHOTO_ALIASES[type] ?? [type]).map((item) => item.toLowerCase()))
+  const exactMatches = photos.filter((photo) => {
+    if (!exactAllowed.has(photoType(photo))) return false
+    const pathKind = photoPathKind(photo)
+    return pathKind === null || pathKind === wantedKind
+  })
+
+  if (wantedPoleId !== null) {
+    const exactPoleMatch = exactMatches.find((photo) => photoPoleId(photo) === wantedPoleId)
+    if (exactPoleMatch) return exactPoleMatch
+  }
+
+  const exactPathMatch = exactMatches.find((photo) => pathMatchesPole(photo, poleCode))
+  if (exactPathMatch) return exactPathMatch
+
+  if (exactMatches.length > 0) {
+    return exactMatches[0]
+  }
+
+  const genericAllowed = new Set((GENERIC_SPAN_PHOTO_ALIASES[wantedKind] ?? [wantedKind]).map((item) => item.toLowerCase()))
+  const genericMatches = photos.filter((photo) => {
+    if (!genericAllowed.has(photoType(photo))) return false
+    const pathKind = photoPathKind(photo)
+    return pathKind === null || pathKind === wantedKind
+  })
 
   if (wantedPoleId !== null) {
     const poleMatch = genericMatches.find((photo) => photoPoleId(photo) === wantedPoleId)
     if (poleMatch) return poleMatch
   }
 
+  const pathPoleMatch = genericMatches.find((photo) => pathMatchesPole(photo, poleCode))
+  if (pathPoleMatch) return pathPoleMatch
+
   const sideIndex = type.startsWith('to_') ? 1 : 0
   return genericMatches[sideIndex] ?? genericMatches[0] ?? null
 }
-
 function isSpanPhoto(value: unknown): value is SpanPhoto {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const item = value as Record<string, unknown>
@@ -334,6 +367,16 @@ function fetchCachedBlob(src: string): Promise<string | null> {
   if (hit) return Promise.resolve(hit)
   const inflight = _imgFlight.get(src)
   if (inflight) return inflight
+
+  const isPublicFile = /\/api\/v1\/files\//i.test(src)
+  if (isPublicFile) {
+    // Public file host may not send Access-Control-Allow-Origin, so fetch()-as-blob
+    // fails (and is silently swallowed below) even though a plain <img src> loads fine.
+    // Skip the fetch and let the browser load it directly.
+    _imgCache.set(src, src)
+    return Promise.resolve(src)
+  }
+
   const p = fetch(src, { headers: { Authorization: `Bearer ${getToken()}` } })
     .then(r => {
       if (!r.ok) throw new Error(`Image request failed: ${r.status}`)
@@ -584,10 +627,11 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
   const mapRef  = useRef<HTMLDivElement>(null)
   const mapInst = useRef<L.Map | null>(null)
   // pole_id → batch-before photo URL (from pole_teardown_images where report_id is null)
-  const [batchBeforeMap, setBatchBeforeMap] = useState<Record<number, string>>({})
+  const [poleImageMap, setPoleImageMap] = useState<Record<number, Partial<Record<'before' | 'after' | 'poletag', string>>>>({})
 
   const span      = log.span
   const spanCode  = span?.span_code ?? `Log #${log.id}`
+  const siteName  = (span?.node as any)?.area?.name ?? (log as any)?.area?.name ?? (log as any)?.site_name ?? '—'
   const nodeName  = span?.node?.name ?? '—'
   const lineman   = log.lineman ? `${log.lineman.first_name} ${log.lineman.last_name}` : '—'
   const teamName  = log.team?.name ?? '—'
@@ -599,29 +643,42 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
   const fromPoleId = fromPole?.pole?.id ?? (fromPole as any)?.pole_id ?? fromPole?.id ?? null
   const toPoleId = toPole?.pole?.id ?? (toPole as any)?.pole_id ?? toPole?.id ?? null
 
-  // Fetch batch-before photos for both poles as fallback
+  // Fetch direct pole image records as a reliable fallback for before/after/tag.
   useEffect(() => {
     const poleIds = [fromPoleId, toPoleId].filter(Boolean) as number[]
     if (!poleIds.length) return
-    Promise.all(poleIds.map(pid =>
-      fetch(`${API_BASE}/api/v1/teardown/pole-images/${pid}?inventory_type=skycable&image_type=before`, {
-        headers: { Authorization: `Bearer ${getToken()}`, },
-      })
-        .then(r => r.ok ? r.json() : null)
-        .then(d => {
-          const imgs: any[] = Array.isArray(d?.data) ? d.data : []
-          const before = imgs.find((i: any) => i.image_type === 'before')
-          if (before?.file_path) return { pid, url: `${API_BASE}/api/v1/files/${before.file_path}` }
-          return null
+
+    Promise.all(
+      poleIds.map(pid =>
+        fetch(`${API_BASE}/api/v1/teardown/pole-images/${pid}?inventory_type=skycable`, {
+          headers: { Authorization: `Bearer ${getToken()}` },
         })
-        .catch(() => null)
-    )).then(results => {
-      const map: Record<number, string> = {}
-      results.forEach(r => { if (r) map[r.pid] = r.url })
-      if (Object.keys(map).length) setBatchBeforeMap(map)
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => {
+            const imgs: any[] = Array.isArray(d?.data) ? d.data : []
+            const entry: Partial<Record<'before' | 'after' | 'poletag', string>> = {}
+
+            imgs.forEach((img: any) => {
+              const type = String(img?.image_type ?? '').toLowerCase()
+              const path = img?.file_path ? `${API_BASE}/api/v1/files/${img.file_path}` : null
+              if (!path) return
+              if (type === 'before' && !entry.before) entry.before = path
+              if (type === 'after' && !entry.after) entry.after = path
+              if ((type === 'poletag' || type === 'pole_tag') && !entry.poletag) entry.poletag = path
+            })
+
+            return { pid, entry }
+          })
+          .catch(() => ({ pid, entry: {} as Partial<Record<'before' | 'after' | 'poletag', string>> }))
+      )
+    ).then(results => {
+      const map: Record<number, Partial<Record<'before' | 'after' | 'poletag', string>>> = {}
+      results.forEach(({ pid, entry }) => {
+        if (entry.before || entry.after || entry.poletag) map[pid] = entry
+      })
+      if (Object.keys(map).length) setPoleImageMap(map)
     })
   }, [fromPoleId, toPoleId])
-
   const fromLat = Number(fromPole?.pole?.lat ?? 0)
   const fromLng = Number(fromPole?.pole?.lng ?? 0)
   const toLat   = Number(toPole?.pole?.lat   ?? 0)
@@ -686,13 +743,13 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
   }, [hasAnyGps, fromLat, fromLng, toLat, toLng, fromCode, toCode])
 
   // 6 photo slots
-  const photo = (type: string, poleId?: number | string | null) => {
-    const p = findSpanPhoto(log.photos, type, poleId)
+  const photo = (type: string, poleId?: number | string | null, poleCode?: string | null) => {
+    const p = findSpanPhoto(log.photos, type, poleId, poleCode)
     return imgUrl(photoPath(p))
   }
 
   const fallbackPhoto = (poleCode: string, poleId: number | string | null | undefined, kind: 'before' | 'after' | 'poletag') => {
-    return storagePhotoCandidates(nodeName, poleCode, poleId, kind)
+    return storagePhotoCandidates(siteName, nodeName, poleCode, poleId, kind)
   }
 
   const statusColor: Record<string, string> = {
@@ -890,9 +947,9 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
-              <PhotoSlot label="Before" src={imageCandidates(photo('from_before', fromPoleId), batchBeforeMap[fromPoleId as number], fallbackPhoto(fromCode, fromPoleId, 'before'))} onZoom={setLightbox} />
-              <PhotoSlot label="After"  src={imageCandidates(photo('from_after', fromPoleId), fallbackPhoto(fromCode, fromPoleId, 'after'))} onZoom={setLightbox} />
-              <PhotoSlot label="Tag"    src={imageCandidates(photo('from_pole_tag', fromPoleId), fallbackPhoto(fromCode, fromPoleId, 'poletag'))} onZoom={setLightbox} />
+              <PhotoSlot label="Before" src={imageCandidates(photo('from_before', fromPoleId, fromCode), poleImageMap[fromPoleId as number]?.before, fallbackPhoto(fromCode, fromPoleId, 'before'))} onZoom={setLightbox} />
+              <PhotoSlot label="After"  src={imageCandidates(photo('from_after', fromPoleId, fromCode), poleImageMap[fromPoleId as number]?.after, fallbackPhoto(fromCode, fromPoleId, 'after'))} onZoom={setLightbox} />
+              <PhotoSlot label="Tag"    src={imageCandidates(photo('from_pole_tag', fromPoleId, fromCode), poleImageMap[fromPoleId as number]?.poletag, fallbackPhoto(fromCode, fromPoleId, 'poletag'))} onZoom={setLightbox} />
             </div>
           </div>
 
@@ -906,9 +963,9 @@ function TeardownView({ log, onBack }: { log: TeardownLog; onBack: () => void })
               </div>
             </div>
             <div className="grid grid-cols-3 gap-2.5">
-              <PhotoSlot label="Before" src={imageCandidates(photo('to_before', toPoleId), batchBeforeMap[toPoleId as number], fallbackPhoto(toCode, toPoleId, 'before'))} onZoom={setLightbox} />
-              <PhotoSlot label="After"  src={imageCandidates(photo('to_after', toPoleId), fallbackPhoto(toCode, toPoleId, 'after'))} onZoom={setLightbox} />
-              <PhotoSlot label="Tag"    src={imageCandidates(photo('to_pole_tag', toPoleId), fallbackPhoto(toCode, toPoleId, 'poletag'))} onZoom={setLightbox} />
+              <PhotoSlot label="Before" src={imageCandidates(photo('to_before', toPoleId, toCode), poleImageMap[toPoleId as number]?.before, fallbackPhoto(toCode, toPoleId, 'before'))} onZoom={setLightbox} />
+              <PhotoSlot label="After"  src={imageCandidates(photo('to_after', toPoleId, toCode), poleImageMap[toPoleId as number]?.after, fallbackPhoto(toCode, toPoleId, 'after'))} onZoom={setLightbox} />
+              <PhotoSlot label="Tag"    src={imageCandidates(photo('to_pole_tag', toPoleId, toCode), poleImageMap[toPoleId as number]?.poletag, fallbackPhoto(toCode, toPoleId, 'poletag'))} onZoom={setLightbox} />
             </div>
           </div>
         </div>

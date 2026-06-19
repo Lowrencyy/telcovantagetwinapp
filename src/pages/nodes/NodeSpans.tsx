@@ -147,6 +147,21 @@ function projectPoint(origin: LatLngPoint, heading: number, meters = 12): LatLng
   };
 }
 
+function haversineMeters(
+  lat1: string | number | null | undefined,
+  lng1: string | number | null | undefined,
+  lat2: string | number | null | undefined,
+  lng2: string | number | null | undefined,
+): number | null {
+  const φ1 = Number(lat1) * Math.PI / 180;
+  const φ2 = Number(lat2) * Math.PI / 180;
+  const Δφ = (Number(lat2) - Number(lat1)) * Math.PI / 180;
+  const Δλ = (Number(lng2) - Number(lng1)) * Math.PI / 180;
+  if (!isFinite(φ1) || !isFinite(φ2) || !isFinite(Δφ) || !isFinite(Δλ)) return null;
+  const a = Math.sin(Δφ / 2) ** 2 + Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) ** 2;
+  return 6371000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 const getGoogleMapsApiKey = () =>
   ((import.meta as ImportMeta & {
     env?: Record<string, string | undefined>;
@@ -163,8 +178,8 @@ const statusCfg: Record<
   },
   in_progress: {
     label: "Ongoing",
-    dot: "bg-violet-500",
-    badge: "bg-violet-50 text-violet-700 ring-1 ring-violet-200",
+    dot: "bg-sky-400",
+    badge: "bg-sky-50 text-sky-700 ring-1 ring-sky-200",
   },
   completed: {
     label: "Completed",
@@ -534,12 +549,26 @@ function SpanMiniMap({
     );
   }
 
+  const estM = haversineMeters(
+    fromPole?.pole?.lat, fromPole?.pole?.lng,
+    toPole?.pole?.lat, toPole?.pole?.lng,
+  );
+
   return (
-    <div
-      className="overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-700"
-      style={{ height: 180 }}
-    >
-      <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
+    <div className="space-y-2">
+      <div
+        className="overflow-hidden rounded-2xl border border-slate-200 dark:border-zinc-700"
+        style={{ height: 180 }}
+      >
+        <div ref={mapRef} style={{ width: "100%", height: "100%" }} />
+      </div>
+      {estM !== null && (
+        <div className="flex items-center gap-2 rounded-xl border border-sky-100 bg-sky-50 px-3 py-2 dark:border-sky-500/20 dark:bg-sky-500/10">
+          <i className="bx bx-ruler text-sky-500 dark:text-sky-400" />
+          <span className="text-[11px] font-bold uppercase tracking-wide text-sky-600 dark:text-sky-400">Est. Cable Between Poles</span>
+          <span className="ml-auto font-mono text-sm font-black text-sky-700 dark:text-sky-300">{estM.toFixed(2)} m</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -673,7 +702,7 @@ function BottomSheet({
 ═══════════════════════════════════════════════════════════════════ */
 
 /* ── Span Detail Modal ──────────────────────────────────────────── */
-function SpanDetailModal({ span, onClose, onEdit }: { span: Span; onClose: () => void; onEdit: () => void }) {
+function SpanDetailModal({ span, onClose, onEdit, estCableM }: { span: Span; onClose: () => void; onEdit: () => void; estCableM: number | null }) {
   const sc = statusCfg[span.status] ?? statusCfg.pending;
   const expectedCable = span.summary?.expected_cable ?? span.actual_cable;
 
@@ -736,6 +765,21 @@ function SpanDetailModal({ span, onClose, onEdit }: { span: Span; onClose: () =>
               <span><span className="text-slate-400">Runs:</span> {span.number_of_runs ?? "—"}</span>
               <span><span className="text-slate-400">Actual:</span> {span.actual_cable != null ? `${span.actual_cable}m` : "—"}</span>
             </div>
+          </div>
+
+          {/* Estimated Cable Between Poles (GPS) */}
+          <div className="rounded-2xl bg-gradient-to-br from-sky-50 to-blue-50 border border-sky-100 p-5 dark:from-sky-500/10 dark:to-blue-500/10 dark:border-sky-500/20">
+            <p className="text-[10px] font-black uppercase tracking-[0.2em] text-sky-600 dark:text-sky-400 mb-1">Estimated Cable Between Poles</p>
+            {estCableM !== null ? (
+              <>
+                <p className="text-4xl font-black text-sky-700 dark:text-sky-300 tracking-tight">
+                  {estCableM.toFixed(2)}<span className="text-2xl">m</span>
+                </p>
+                <p className="mt-1 text-[10px] font-semibold text-sky-400 dark:text-sky-500">GPS · Haversine formula</p>
+              </>
+            ) : (
+              <p className="text-sm text-sky-400 dark:text-sky-500/70">No GPS coordinates on poles</p>
+            )}
           </div>
 
           {/* Components grid */}
@@ -1115,7 +1159,7 @@ export default function NodeSpans() {
 
     const STATUS_HEX: Record<string, string> = {
       pending: "#f59e0b",
-      in_progress: "#6366f1",
+      in_progress: "#38BDF8",
       cleared: "#10b981",
     };
 
@@ -1297,7 +1341,7 @@ export default function NodeSpans() {
     if (!gpsMapObj.current || !markerMap.size) return;
     const STATUS_HEX: Record<string, string> = {
       pending: "#f59e0b",
-      in_progress: "#6366f1",
+      in_progress: "#38BDF8",
       cleared: "#10b981",
     };
     markerMap.forEach((marker, poleId) => {
@@ -1973,6 +2017,12 @@ export default function NodeSpans() {
   const poleLabel = (p: PoleOption) => p.pole?.pole_code ?? `Pole #${p.id}`;
   const dash = <span className="text-slate-300 dark:text-zinc-600">—</span>;
   const n = (v: number | null | undefined) => (v != null ? v : dash);
+  const poleMap = new Map(poles.map(p => [p.id, p]));
+  const spanEstCable = (s: Span) => {
+    const fp = s.from_pole?.id != null ? poleMap.get(s.from_pole.id) : null;
+    const tp = s.to_pole?.id != null ? poleMap.get(s.to_pole.id) : null;
+    return haversineMeters(fp?.pole?.lat, fp?.pole?.lng, tp?.pole?.lat, tp?.pole?.lng);
+  };
   const mapPanelHeight = "clamp(520px, calc(100vh - 290px), 860px)";
 
   /* ── Map step indicator ── */
@@ -2046,7 +2096,7 @@ export default function NodeSpans() {
               label: "Ongoing Spans",
               value: counts.in_progress,
               icon: "bx bx-play-circle",
-              accent: "from-indigo-500 to-violet-500",
+              accent: "from-sky-400 to-sky-500",
             },
             {
               label: "Cleared Spans",
@@ -2592,7 +2642,7 @@ export default function NodeSpans() {
                 <thead>
                   <tr className="border-b border-slate-200 bg-[#f8fafc] dark:border-zinc-800 dark:bg-zinc-900/60">
                     <th
-                      colSpan={7}
+                      colSpan={8}
                       className="border-r border-slate-200 dark:border-zinc-800 px-3 py-2 text-center text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-zinc-500"
                     >
                       Cable Measurement
@@ -2613,6 +2663,7 @@ export default function NodeSpans() {
                       "From",
                       "To",
                       "Strand",
+                      "Est. GPS",
                       "Runs",
                       "Actual Cable",
                       "Nodes",
@@ -2636,7 +2687,7 @@ export default function NodeSpans() {
                 <tbody>
                   {loading ? (
                     <tr>
-                      <td colSpan={15} className="py-16 text-center">
+                      <td colSpan={16} className="py-16 text-center">
                         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-50 dark:bg-emerald-500/10">
                           <i className="bx bx-loader-alt animate-spin text-2xl text-emerald-600 dark:text-emerald-400" />
                         </div>
@@ -2647,7 +2698,7 @@ export default function NodeSpans() {
                     </tr>
                   ) : filtered.length === 0 ? (
                     <tr>
-                      <td colSpan={15} className="py-16 text-center">
+                      <td colSpan={16} className="py-16 text-center">
                         <i className="bx bx-git-branch text-3xl text-slate-300 dark:text-zinc-700" />
                         <p className="mt-2 text-sm text-slate-400 dark:text-zinc-500">
                           No spans found
@@ -2679,6 +2730,12 @@ export default function NodeSpans() {
                             {s.strand_length != null
                               ? `${s.strand_length}m`
                               : dash}
+                          </td>
+                          <td className="px-3 py-3 text-xs tabular-nums font-semibold text-sky-600 dark:text-sky-400">
+                            {(() => {
+                              const d = spanEstCable(s);
+                              return d !== null ? `${d.toFixed(2)}m` : dash;
+                            })()}
                           </td>
                           <td className="px-3 py-3 text-xs tabular-nums text-slate-600 dark:text-zinc-300">
                             {n(s.number_of_runs)}
@@ -2781,6 +2838,7 @@ export default function NodeSpans() {
       {detailSpan && (
         <SpanDetailModal
           span={detailSpan}
+          estCableM={spanEstCable(detailSpan)}
           onClose={() => setDetailSpan(null)}
           onEdit={() => {
             const s = detailSpan;

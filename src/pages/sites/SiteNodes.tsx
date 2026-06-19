@@ -102,6 +102,7 @@ function NodeVicinityMap({ nodeId, nodeName }: { nodeId: number; nodeName: strin
     () => nodePolesCache.get(nodeId) ?? []
   )
   const [loaded, setLoaded] = useState(() => nodePolesCache.has(nodeId))
+  const [inView, setInView] = useState(() => nodePolesCache.has(nodeId))
   const [w, setW] = useState(320)
   const divRef = useRef<HTMLDivElement>(null)
   const safePoles = useMemo(
@@ -109,8 +110,21 @@ function NodeVicinityMap({ nodeId, nodeName }: { nodeId: number; nodeName: strin
     [poles],
   )
 
-  // Fetch poles silently in background to refresh dynamic state without resetting loader
+  // Only trigger fetch when card scrolls into the viewport
   useEffect(() => {
+    const el = divRef.current
+    if (!el || inView) return
+    const obs = new IntersectionObserver(
+      ([entry]) => { if (entry.isIntersecting) { setInView(true); obs.disconnect() } },
+      { rootMargin: '200px' }
+    )
+    obs.observe(el)
+    return () => obs.disconnect()
+  }, [inView])
+
+  // Fetch poles only after card is in view
+  useEffect(() => {
+    if (!inView) return
     fetch(`${SKYCABLE_API}/nodes/${nodeId}/poles`, {
       headers: { Authorization: `Bearer ${getToken()}`, Accept: 'application/json', },
     })
@@ -128,7 +142,7 @@ function NodeVicinityMap({ nodeId, nodeName }: { nodeId: number; nodeName: strin
         setLoaded(true)
       })
       .catch(() => setLoaded(true))
-  }, [nodeId])
+  }, [nodeId, inView])
 
   // Measure real container width
   useEffect(() => {
@@ -145,7 +159,7 @@ function NodeVicinityMap({ nodeId, nodeName }: { nodeId: number; nodeName: strin
   }, [])
 
   if (!loaded) {
-    return <div className="h-36 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
+    return <div ref={divRef} className="h-36 w-full animate-pulse rounded-xl bg-slate-100 dark:bg-slate-800" />
   }
 
   if (safePoles.length === 0) {

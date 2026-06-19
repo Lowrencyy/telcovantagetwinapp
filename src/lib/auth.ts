@@ -1,4 +1,4 @@
-export const API_BASE = 'https://telcovantage.com'
+export const API_BASE = 'https://lightgreen-koala-653522.hostingersite.com'
 export const SKYCABLE_API = `${API_BASE}/api/v1/skycable`
 export const GLOBE_API = `${API_BASE}/api/v1/globe`
 
